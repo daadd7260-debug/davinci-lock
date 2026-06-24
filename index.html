@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>達文西密碼鎖 · The Da Vinci Lock</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+  <style>
+    html, body, #root { height: 100%; margin: 0; }
+    body { background: #0a0704; }
+    #boot {
+      position: fixed; inset: 0; display: flex; align-items: center;
+      justify-content: center; color: #d6b370; font-family: serif;
+      letter-spacing: .2em; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="boot">載入中 · 正在編譯文藝復興……</div>
+  <script type="text/plain" id="appsrc">
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import {
+  Feather, Droplet, Flame, FlaskConical, Brush, Palette, Scroll, Ruler,
+  Compass, Sword, Shield, Bird, Wind, Heart, Skull, Eye, Crown, Mountain,
+  Sun, Hammer, Wrench, Gem, BookOpen, Wine, Church, Castle, Key, Lock,
+  Microscope, Bone, Hand, Map, Anchor, Cog, Gauge, ScrollText, Sparkles,
+  PenTool, Mountain as Rock, MessageSquare, RotateCcw, ChevronRight,
+  Skull as Dead, Trophy, Lightbulb, Users, X, ArrowRight, Layers, Move3d,
+} from "lucide-react";
+
+/* =========================================================================
+   達文西密碼鎖 ·  THE DA VINCI LOCK
+   一款為資優生設計的「3D 邏輯鎖」沉浸式歷史解謎遊戲
+   機制：每關須同時配對【行囊物品】×【場景熱點】×【環境參數】
+   ========================================================================= */
+
+const ICONS = {
+  Feather, Droplet, Flame, FlaskConical, Brush, Palette, Scroll, Ruler,
+  Compass, Sword, Shield, Bird, Wind, Heart, Skull, Eye, Crown, Mountain,
+  Sun, Hammer, Wrench, Gem, BookOpen, Wine, Church, Castle, Key, Lock,
+  Microscope, Bone, Hand, Map, Anchor, Cog, Gauge, ScrollText, Sparkles,
+  PenTool, Rock, Layers,
+};
+const Icon = ({ name, ...p }) => {
+  const C = ICONS[name] || Sparkles;
+  return <C {...p} />;
+};
+
+/* =========================================================================
+   LEVELS · 關卡資料陣列
+   ========================================================================= */
+// 道具照片輔助：傳入 Unsplash 圖片 ID，回傳統一尺寸的網址（全部已驗證 200）
+const IMG = (id) =>
+  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=400&q=70`;
+
+const LEVELS = [
+  /* ----------------------------------------------------------------- L1 */
+  {
+    id: 1,
+    title: "維洛及歐的工坊 · 那位多餘的天使",
+    year: "1469 · 佛羅倫斯",
+    introText:
+      "你是維洛及歐工坊裡最年輕的學徒之一。師傅正在繪製《基督受洗》，他把畫面左下角一個跪著的小天使丟給了你——一個無關緊要的角落。但你隱約感覺，這個角落將決定你能否被世人記住。整間工坊都在用同樣的老方法作畫，而你手中，握著一瓶別人沒在用的東西。",
+    bgImage:
+      "https://images.unsplash.com/photo-1577083552431-6e5fd01aa342?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 30% 30%, #4a3418, #1a1208 70%)",
+    param: {
+      type: "selector",
+      label: "作畫媒材",
+      hint: "整間工坊習慣的快乾顏料，真的最好嗎？",
+      options: [
+        { id: "tempera", label: "蛋彩 (傳統快乾)" },
+        { id: "oil", label: "亞麻仁油調和顏料" },
+        { id: "fresco", label: "濕壁畫法" },
+      ],
+      correct: "oil",
+    },
+    hotspots: [
+      { id: "christ", icon: "Church", label: "畫面中央的基督", pos: "top-[30%] left-[50%]" },
+      { id: "angel", icon: "Sparkles", label: "左下角跪著的天使", pos: "top-[62%] left-[24%]" },
+      { id: "river", icon: "Droplet", label: "約旦河的水流", pos: "top-[78%] left-[68%]" },
+    ],
+    correctHotspot: "angel",
+    inventory: [
+      { id: "linseed", icon: "Droplet", name: "亞麻仁油", image: IMG("1474979266404-7eaacbcd87c5"), desc: "乾得很慢，慢到能讓顏色彼此『融化』。北方法蘭德斯傳來的祕密。" },
+      { id: "egg", icon: "Palette", name: "蛋黃調料", image: IMG("1607690424395-6660d838d818"), desc: "工坊裡人人都用它，乾得飛快，但筆觸僵硬如刀刻。" },
+      { id: "chalk", icon: "PenTool", name: "炭筆", image: IMG("1602738328654-51ab2ae6c4ff"), desc: "只能打草稿，無法上色。" },
+    ],
+    correctItem: "linseed",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot !== "angel")
+        return {
+          isDead: false,
+          clueTitle: "師傅的目光",
+          clue:
+            "維洛及歐瞥了一眼你動手的地方，搖了搖頭：『這裡輪不到你。』他要你去處理那個沒人想碰、最不起眼的角落。你動錯了位置。",
+        };
+      if (item !== "linseed")
+        return {
+          isDead: false,
+          clueTitle: "僵硬的筆觸",
+          clue:
+            "你筆下的天使臉龐線條銳利、色塊生硬，和師傅期待的『柔和光澤』格格不入。你看著別的學徒，他們調色盤裡似乎有一種更黏稠、更晶亮的東西。",
+        };
+      if (param !== "oil")
+        return {
+          isDead: false,
+          clueTitle: "乾得太快了",
+          clue:
+            "顏料還沒來得及暈染，表面就結了膜。天使的臉缺乏那種彷彿會呼吸的過渡。問題不在筆，在於『顏料用什麼調的』。",
+        };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：在《基督受洗》(Baptism of Christ) 中，年輕的達文西負責繪製左側那位跪著的天使。傳說瓦薩里記載，維洛及歐看到徒弟畫的天使竟遠勝自己之手後，從此封筆不再作畫。關鍵在於——達文西使用了當時義大利中部罕見、由北方法蘭德斯傳入的『油畫技法』。油性媒材乾燥極慢，讓他能一層層疊加半透明的薄塗(glazing)，使光線彷彿從顏料內部透出，創造出蛋彩永遠做不到的柔和體積感。這一個角落，預告了一場繪畫革命。",
+  },
+
+  /* ----------------------------------------------------------------- L2 */
+  {
+    id: 2,
+    title: "給米蘭公爵的求職信",
+    year: "1482 · 米蘭",
+    introText:
+      "三十歲的你離開了佛羅倫斯，來到強盛的米蘭。你必須讓掌權者『莫羅』盧多維科·斯福爾扎雇用你。你帶著一封親筆信，準備呈上。但你很清楚：在這個被戰爭陰影籠罩的時代，一位公爵最想聽到的，未必是『我會畫畫』。信該如何寫，決定你的生死。",
+    bgImage:
+      "https://images.unsplash.com/photo-1605379399642-870262d3d051?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 60% 40%, #4a1a1a, #1a0e0e 70%)",
+    param: {
+      type: "selector",
+      label: "信件的主軸",
+      hint: "公爵的領土正被威尼斯與法國覬覦。他半夜睡不著時，在擔心什麼？",
+      options: [
+        { id: "painter", label: "強調我是傑出畫家" },
+        { id: "musician", label: "強調我擅長音樂宴樂" },
+        { id: "engineer", label: "強調我是軍事工程師" },
+      ],
+      correct: "engineer",
+    },
+    hotspots: [
+      { id: "duke", icon: "Crown", label: "王座上的莫羅公爵", pos: "top-[38%] left-[50%]" },
+      { id: "courtier", icon: "Users", label: "嬉鬧的宮廷弄臣", pos: "top-[60%] left-[22%]" },
+      { id: "priest", icon: "Church", label: "角落的教士", pos: "top-[44%] left-[80%]" },
+    ],
+    correctHotspot: "duke",
+    inventory: [
+      { id: "warmachine", icon: "Shield", name: "軍械設計卷", image: IMG("1584809570268-bd232c6765c8"), desc: "可拆卸的攜帶式橋樑、攻城雲梯、會噴火的火砲。署名最後一行才提到：『我也會畫畫與雕塑。』" },
+      { id: "lyre", icon: "Wine", name: "銀製里拉琴", image: IMG("1699383443309-9a5d6f2e39c6"), desc: "你曾以此琴名動一時，但宴會的歡笑能擋住法軍的長矛嗎？" },
+      { id: "portfolio", icon: "Palette", name: "畫作集", image: IMG("1602738328654-51ab2ae6c4ff"), desc: "華美的素描，但此刻呈上它，像是在問錯的問題。" },
+    ],
+    correctItem: "warmachine",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "courtier")
+        return { isDead: false, clueTitle: "對牛彈琴", clue: "你對著弄臣展示計畫，他只是大笑著模仿你的口音。真正能決定你命運的人，正坐在更高的地方注視這一切。" };
+      if (hotspot === "priest")
+        return { isDead: false, clueTitle: "冷淡的祝福", clue: "教士為你畫了十字，卻無權給你薪俸。你找錯了能下決定的人。" };
+      if (item !== "warmachine" || param !== "engineer")
+        return {
+          isDead: false,
+          clueTitle: "公爵打了個哈欠",
+          clue:
+            "莫羅聽著音樂與繪畫的提案，眼神逐漸飄向窗外那片他可能守不住的疆土。他在等一個能『保住這一切』的人。你呈上的東西，搔不到他最深的癢處。",
+        };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：達文西寫給盧多維科·斯福爾扎的這封『求職信』是文藝復興最著名的自薦信之一。信中他用了十個段落，前九段全在推銷自己的軍事工程能力——可攜式橋樑、排水戰術、新式火砲、裝甲車——直到第十段最後，才輕描淡寫補上『在和平時期，我也能在建築、繪畫與雕塑上不輸任何人』。這完美展現了達文西的策略智慧：他讀懂了那個動盪時代裡，一位君主的真正需求是『安全』而非『藝術』。他成功被聘為宮廷工程師，並在米蘭度過了人生最豐產的十七年。",
+  },
+
+  /* ----------------------------------------------------------------- L3 */
+  {
+    id: 3,
+    title: "岩間聖母 · 違約的構圖",
+    year: "1483 · 米蘭",
+    introText:
+      "教會委託你繪製一幅祭壇畫，合約寫得清清楚楚：金色背景、對稱排列、傳統的聖像格式。但你站在畫布前，腦中浮現的卻是一個幽暗潮濕的岩石洞窟，與一種前所未見的人物排列方式。違背合約是有風險的——但平庸更危險。你該如何安排這四個人物？",
+    bgImage:
+      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 40% 50%, #16302e, #0a1412 70%)",
+    param: {
+      type: "selector",
+      label: "人物構圖法",
+      hint: "如何讓聖母、天使與兩個孩子產生一種穩定卻又彼此牽引的關係？想想最穩固的幾何形狀。",
+      options: [
+        { id: "row", label: "水平一字排開 (傳統)" },
+        { id: "pyramid", label: "金字塔三角構圖" },
+        { id: "scatter", label: "隨意分散" },
+      ],
+      correct: "pyramid",
+    },
+    hotspots: [
+      { id: "gold", icon: "Sun", label: "合約指定的金色背景", pos: "top-[20%] left-[78%]" },
+      { id: "grotto", icon: "Rock", label: "幽暗的岩石洞窟", pos: "top-[34%] left-[30%]" },
+      { id: "throne", icon: "Crown", label: "傳統的聖母寶座", pos: "top-[55%] left-[55%]" },
+    ],
+    correctHotspot: "grotto",
+    inventory: [
+      { id: "sketch", icon: "PenTool", name: "炭筆構圖稿", image: IMG("1602738328654-51ab2ae6c4ff"), desc: "你在邊角畫了一隻向上的手，與一隻向下祝福的手，它們圍出一個看不見的穩定形體。" },
+      { id: "goldleaf", icon: "Gem", name: "金箔", image: IMG("1545873509-33e944ca7655"), desc: "合約要求的奢華材料。但黃金會反光，會殺死你想要的那種神祕幽暗。" },
+      { id: "ruler", icon: "Ruler", name: "直尺", image: IMG("1631073872820-63fd2995bd39"), desc: "適合畫水平線。但你要的不是一排,而是一座山的形狀。" },
+    ],
+    correctItem: "sketch",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "gold" || item === "goldleaf")
+        return { isDead: false, clueTitle: "刺眼的反光", clue: "金色背景把人物壓成了平面的聖像,光線無處躲藏。你想要的是一種能把觀者吸進去的、有深度的幽暗。背景錯了。" };
+      if (hotspot === "throne")
+        return { isDead: false, clueTitle: "太像別人的畫了", clue: "把聖母放上華麗寶座,這幅畫就和教堂裡其他一百幅一模一樣。你要的場景應該更原始、更靠近大地與岩石。" };
+      if (param === "row" || item === "ruler")
+        return { isDead: false, clueTitle: "鬆散的人群", clue: "四個人物像被排隊點名,視線各自飄散,毫無凝聚力。試著用一個幾何形狀『框住』他們,讓視線在內部循環。" };
+      if (param !== "pyramid")
+        return { isDead: false, clueTitle: "失衡", clue: "人物的重量分配不均,畫面像要傾倒。最穩定的安排,底寬頂尖。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：《岩間聖母》(Virgin of the Rocks) 中,達文西大膽違背了委託合約的傳統要求,將聖母、天使、幼年耶穌與施洗者約翰安置在一個幽暗、潮濕、充滿地質細節的岩石洞窟中,並用『金字塔構圖』(pyramidal composition) 把四人組織成一個穩定的三角形。這種構圖讓視線在人物的手勢與目光間流動循環,既莊嚴又充滿張力。金字塔構圖後來成為盛期文藝復興繪畫的標準範式。也因為他不肯妥協,這幅畫引發了長達二十多年的合約與酬金糾紛,最終存在羅浮宮與倫敦兩個版本。",
+  },
+
+  /* ----------------------------------------------------------------- L4 */
+  {
+    id: 4,
+    title: "維特魯威人 · 圓與方的祕密",
+    year: "1487 · 米蘭",
+    introText:
+      "古羅馬建築師維特魯威留下一道千年難題:人體可以同時完美地內接於一個『圓』與一個『正方形』之中。無數學者試圖畫出它,全部失敗——因為若把圓和方共用同一個中心,人體比例就會崩壞。你攤開羊皮紙,拿起工具。圓心,究竟該落在身體的哪一點?",
+    bgImage:
+      "https://images.unsplash.com/photo-1581093588401-fbb62a02f120?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 50% 40%, #6b5836, #2a2114 75%)",
+    param: {
+      type: "selector",
+      label: "圓的中心點",
+      hint: "正方形的中心在『胯部』。但圓不能和它同心,否則手腳搆不到圓周。圓心要往哪移?",
+      options: [
+        { id: "heart", label: "落在心臟" },
+        { id: "navel", label: "落在肚臍" },
+        { id: "groin", label: "落在胯部 (與方同心)" },
+      ],
+      correct: "navel",
+    },
+    hotspots: [
+      { id: "navelPoint", icon: "Compass", label: "人體的肚臍", pos: "top-[50%] left-[50%]" },
+      { id: "head", icon: "Eye", label: "頭頂", pos: "top-[18%] left-[50%]" },
+      { id: "feet", icon: "Move3d", label: "雙腳", pos: "top-[85%] left-[50%]" },
+    ],
+    correctHotspot: "navelPoint",
+    inventory: [
+      { id: "compass", icon: "Compass", name: "黃銅圓規", image: IMG("1570137493662-409569bb1c01"), desc: "用來畫圓的工具。但圓畫得對不對,取決於針尖『刺』在哪裡。" },
+      { id: "ruler", icon: "Ruler", name: "比例尺", image: IMG("1631073872820-63fd2995bd39"), desc: "適合量正方形的邊長,卻定不出圓心。" },
+      { id: "brush", icon: "Brush", name: "畫筆", image: IMG("1622542796254-5b9c46ab0d2f"), desc: "可以描線,但解不開這道幾何謎題。" },
+    ],
+    correctItem: "compass",
+    checkRules: ({ item, hotspot, param }) => {
+      if (item !== "compass")
+        return { isDead: false, clueTitle: "畫不出圓", clue: "你手上的工具只能畫直線或上色,無法繞出一個完美的圓。這是一道關於『圓心』的幾何難題,你需要一個能固定中心、旋轉畫圓的器具。" };
+      if (hotspot === "head" || hotspot === "feet")
+        return { isDead: false, clueTitle: "搆不到的圓周", clue: "圓心定在這裡,人的手腳要嘛戳出圓外,要嘛縮在圓內。古人說圓心應在人體最自然的『中段樞紐』——出生時連著母體的那一點。" };
+      if (param === "groin")
+        return { isDead: false, clueTitle: "崩壞的比例", clue: "你把圓心和方心設成同一點,結果人體被拉變形了。維特魯威的祕密正是:圓與方『不同心』。正方形以胯部為中心,而圓必須往上移。" };
+      if (param === "heart")
+        return { isDead: false, clueTitle: "差了一點", clue: "圓心太高了,雙腳在圓周外晃蕩。再往下移一點,移到那個人人肚子上都有的小凹陷。" };
+      if (param !== "navel")
+        return { isDead: false, clueTitle: "圓周對不齊", clue: "張開的四肢無法剛好觸及圓的邊緣。中心點需要再調整。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：《維特魯威人》(Vitruvian Man) 是達文西對古羅馬建築師維特魯威文本的天才解讀。前人之所以失敗,是因為他們假設圓與正方形共用同一中心。達文西的突破在於:他讓正方形以『胯部(生殖器)』為幾何中心,而讓圓以『肚臍』為中心——兩者並非同心。當人站立、雙臂平舉時內接於正方形;當四肢張開成大字時,指尖與腳尖恰好觸及以肚臍為圓心的圓周。這幅畫不僅是藝術,更是數學、解剖學與哲學(『人是萬物的尺度』)的完美交會,象徵文藝復興對『人』的重新發現。",
+  },
+
+  /* ----------------------------------------------------------------- L5 */
+  {
+    id: 5,
+    title: "最後的晚餐 · 與時間的賭注",
+    year: "1495 · 米蘭聖瑪利亞修道院",
+    introText:
+      "修道院的食堂牆面在等你。傳統的濕壁畫要求你趁灰泥未乾時飛快下筆,一塊區域一天內必須完成,不容修改。但你不是會被催趕的人——你要捕捉十二門徒在『你們其中一人將出賣我』瞬間的每一絲表情顫動,而那需要時間,需要反覆推敲。你決定賭一把,用一種沒人試過的方法。",
+    bgImage:
+      "https://images.unsplash.com/photo-1438032005730-c779502df39b?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 50% 35%, #463318, #14100a 70%)",
+    param: {
+      type: "selector",
+      label: "牆面處理法",
+      hint: "濕壁畫逼你求快,但你要的是『慢』。有沒有辦法在乾燥的牆上、用油性顏料慢慢畫?(縱使這是場豪賭)",
+      options: [
+        { id: "wetfresco", label: "傳統濕灰泥壁畫 (求快)" },
+        { id: "dryexperiment", label: "乾牆上的實驗性油彩 (求慢)" },
+        { id: "mosaic", label: "馬賽克鑲嵌" },
+      ],
+      correct: "dryexperiment",
+    },
+    hotspots: [
+      { id: "christHead", icon: "Sparkles", label: "基督的頭部 (消失點)", pos: "top-[40%] left-[50%]" },
+      { id: "judas", icon: "Skull", label: "向後縮的猶大", pos: "top-[52%] left-[34%]" },
+      { id: "window", icon: "Sun", label: "背後的窗戶", pos: "top-[28%] left-[72%]" },
+    ],
+    correctHotspot: "christHead",
+    inventory: [
+      { id: "oildry", icon: "FlaskConical", name: "實驗性油性蛋彩", image: IMG("1614189647266-8fbdad9c72de"), desc: "你自製的混合媒材,能在乾牆上慢慢修改。代價是——沒人知道它能撐多久。" },
+      { id: "wetplaster", icon: "Droplet", name: "濕灰泥", image: IMG("1531685250784-7569952593d2"), desc: "正統而可靠,但它逼你一天畫完一塊,絕不容你反覆琢磨表情。" },
+      { id: "tiles", icon: "Gem", name: "彩色磁磚", image: IMG("1613124152913-c180d8c1d740"), desc: "永恆不褪色,卻無法表現你要的細膩明暗。" },
+    ],
+    correctItem: "oildry",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "judas")
+        return { isDead: false, clueTitle: "失焦的構圖", clue: "你把整個畫面的力量集中在猶大身上,但所有的透視線——天花板、牆面、桌沿——似乎都指向另一個更神聖的焦點。你放錯了畫面的『心臟』。" };
+      if (hotspot === "window")
+        return { isDead: false, clueTitle: "偏離的中心", clue: "窗戶只是背景。退一步看整面牆,所有線條都向某一個人的頭部匯聚——那才是你該錨定構圖的地方。" };
+      if (item === "wetplaster" || param === "wetfresco")
+        return { isDead: false, clueTitle: "被時間追趕", clue: "濕灰泥快乾了,你被迫草草收尾,門徒的表情僵硬而缺乏靈魂。你需要一種能讓你『慢下來』、反覆雕琢每一道情緒的方法,哪怕它有風險。" };
+      if (param === "mosaic" || item === "tiles")
+        return { isDead: false, clueTitle: "冰冷的拼貼", clue: "磁磚無法表現你想要的、那種光影在臉上流動的微妙。這不是你要的語言。" };
+      if (param !== "dryexperiment")
+        return { isDead: false, clueTitle: "媒材與工法不合", clue: "你選對了想慢工出細活的心,卻沒搭配正確的牆面處理。物品與參數要彼此呼應。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：《最後的晚餐》(The Last Supper) 中,達文西做了一個影響深遠的決定——他拒絕傳統濕壁畫(fresco),因為濕壁畫要求畫家在灰泥乾燥前快速作畫,不容修改,這與他緩慢、不斷推敲的工作方式完全衝突。為了能在乾燥牆面上反覆修改、捕捉門徒們聽到背叛預言瞬間的心理戲劇,他發明了一種把油彩與蛋彩塗在乾石膏底上的實驗技法。藝術上這讓他成功了:畫面以基督頭部為唯一消失點,十二門徒分成四組、情緒層層擴散,是構圖與心理描寫的巔峰。但技術上這是一場輸掉的賭注——這種媒材附著力差,畫作在他生前就開始剝落,歷經數百年屢次搶救。這正是天才與風險並存的最佳寫照。",
+  },
+
+  /* ----------------------------------------------------------------- L6 */
+  {
+    id: 6,
+    title: "波吉亞的軍師 · 伊莫拉城圖",
+    year: "1502 · 羅馬涅地區",
+    introText:
+      "你現在是殘暴野心家凱薩·波吉亞的軍事工程師。他要你繪製伊莫拉城的地圖,用於攻防。傳統地圖是側面的『風景畫式』描繪,城牆畫得像玩具。但波吉亞要的是能精準調度軍隊的東西。你站在城裡,手持工具,必須決定:這張圖,要用什麼『視角』來畫?",
+    bgImage:
+      "https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 50% 50%, #5a4a2c, #241d10 75%)",
+    param: {
+      type: "selector",
+      label: "地圖的視角",
+      hint: "將軍需要精確的距離與方位,而非美麗的風景。想像一隻鳥,垂直地、毫無扭曲地俯視整座城。",
+      options: [
+        { id: "profile", label: "側面風景式 (傳統)" },
+        { id: "birdseye", label: "垂直俯視平面圖" },
+        { id: "perspective", label: "斜角透視鳥瞰" },
+      ],
+      correct: "birdseye",
+    },
+    hotspots: [
+      { id: "walls", icon: "Castle", label: "環形的城牆與護城河", pos: "top-[45%] left-[50%]" },
+      { id: "tower", icon: "Church", label: "中央高塔", pos: "top-[30%] left-[40%]" },
+      { id: "market", icon: "Users", label: "熱鬧的市集", pos: "top-[65%] left-[70%]" },
+    ],
+    correctHotspot: "walls",
+    inventory: [
+      { id: "odometer", icon: "Cog", name: "測距計 (bussola)", image: IMG("1593062037896-764e9f52029e"), desc: "一個帶齒輪的推車,每滾一段距離就投下一顆石子。能把腳步化為精確的數字。" },
+      { id: "telescope", icon: "Eye", name: "觀景單筒", image: IMG("1764605357421-6bd96a1f9991"), desc: "能看遠,卻無法測量你腳下街道的真實長度。" },
+      { id: "brush", icon: "Brush", name: "水彩筆", image: IMG("1622542796254-5b9c46ab0d2f"), desc: "適合畫美麗的風景,但波吉亞要的是軍事精度,不是藝術。" },
+    ],
+    correctItem: "odometer",
+    checkRules: ({ item, hotspot, param }) => {
+      if (item !== "odometer")
+        return { isDead: false, clueTitle: "全憑目測", clue: "沒有精確的距離數據,你的地圖比例全是猜的。波吉亞的部隊會因錯誤的距離而走進埋伏。你需要一種能把『行走的步伐』轉換成『可測量數字』的機械。" };
+      if (hotspot === "tower" || hotspot === "market")
+        return { isDead: false, clueTitle: "見樹不見林", clue: "你只測量了單一地標,但軍事地圖需要的是整體的防禦輪廓——那道決定攻守的環形邊界。" };
+      if (param === "profile" || param === "perspective")
+        return { isDead: false, clueTitle: "失真的距離", clue: "斜角或側面的畫法讓遠處的城牆被壓縮、變形,將軍無法從圖上量出真實距離。你需要一種『沒有近大遠小扭曲』的視角——彷彿從正上方垂直俯瞰。" };
+      if (param !== "birdseye")
+        return { isDead: false, clueTitle: "視角未定", clue: "地圖的視角還沒鎖定在那個能保持比例精確的角度。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：達文西替凱薩·波吉亞繪製的《伊莫拉城地圖》(Map of Imola, 1502) 是地圖學史上的里程碑。在他之前,城市多以『側面風景式』或斜角鳥瞰描繪,充滿透視扭曲,無法用於精確測量。達文西首創了近乎現代的『垂直俯視平面圖』(ichnographic / bird's-eye plan):他用一種叫 bussola 的測距推車與羅盤,實地測量街道長度與方位,把整座城畫成一個從正上方垂直俯視、比例精確的圓形,城牆、街道、護城河一覽無遺。這種『去除透視扭曲』的製圖思維,使地圖第一次成為可靠的軍事與工程工具,領先時代數百年。",
+  },
+
+  /* ----------------------------------------------------------------- L7 */
+  {
+    id: 7,
+    title: "蒙娜麗莎 · 沒有線條的微笑",
+    year: "1503 · 佛羅倫斯",
+    introText:
+      "一位絲綢商人的妻子坐在你面前。你想捕捉的不是她的長相,而是一種『說不清是否在微笑』的曖昧——一種會隨觀者移動視線而變化的、活的表情。但只要你畫下任何一條清晰的輪廓線,那份神祕就會死去。你必須讓臉的邊界『消失』。要怎麼做到?",
+    bgImage:
+      "https://images.unsplash.com/photo-1499781350541-7783f6c6a0c8?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 45% 45%, #3a3320, #15130c 70%)",
+    param: {
+      type: "slider",
+      label: "輪廓邊緣的銳利度",
+      hint: "向左 = 朦朧如煙;向右 = 銳利如刀。神祕的微笑,藏在哪一端?",
+      min: 0,
+      max: 100,
+      step: 1,
+      unit: "% 銳利",
+      correctRange: [0, 18],
+      lowLabel: "朦朧如煙",
+      highLabel: "銳利如刀",
+    },
+    hotspots: [
+      { id: "mouthCorner", icon: "Eye", label: "嘴角與眼角", pos: "top-[48%] left-[50%]" },
+      { id: "hands", icon: "Hand", label: "交疊的雙手", pos: "top-[72%] left-[50%]" },
+      { id: "landscape", icon: "Mountain", label: "背景的山水", pos: "top-[28%] left-[80%]" },
+    ],
+    correctHotspot: "mouthCorner",
+    inventory: [
+      { id: "glaze", icon: "Droplet", name: "極薄半透明油層", image: IMG("1614189647266-8fbdad9c72de"), desc: "薄到近乎透明的釉層,一層層疊上去,有人說他甚至用指尖暈抹。能讓邊界溶解在陰影裡。" },
+      { id: "inkpen", icon: "PenTool", name: "硬筆勾線", image: IMG("1531087131490-07836ca4341d"), desc: "畫得出清晰銳利的輪廓——但那正是會殺死神祕感的東西。" },
+      { id: "chisel", icon: "Hammer", name: "刻刀", image: IMG("1617835381277-1d58bb6e7c08"), desc: "雕塑的工具,在這裡毫無用處。" },
+    ],
+    correctItem: "glaze",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "hands" || hotspot === "landscape")
+        return { isDead: false, clueTitle: "用錯了地方", clue: "雙手與背景固然精彩,但那令世人著迷數百年的『不確定的微笑』,藏在臉部最關鍵的兩處轉折——人讀情緒時最先看的地方。" };
+      if (item === "inkpen")
+        return { isDead: false, clueTitle: "死掉的微笑", clue: "你一描上清晰的輪廓線,那抹曖昧立刻凝固成一個明確(而平庸)的表情。神祕感需要『沒有線條』。" };
+      if (item === "chisel")
+        return { isDead: false, clueTitle: "工具錯誤", clue: "這是繪畫,不是雕刻。你需要的是能讓顏色彼此『融化』的東西,而非鑿刻。" };
+      if (param > 18)
+        return { isDead: false, clueTitle: "太銳利了", clue: "邊緣還是太清楚,嘴角被一條看得見的線釘死了。把銳利度再往下調,直到輪廓彷彿融進周圍的陰影,讓眼睛無法確定它在哪裡結束。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：《蒙娜麗莎》(Mona Lisa) 那令人著迷的『神祕微笑』,核心技法是達文西發明並完善的『暈塗法』(sfumato,義大利文意為『如煙霧般消散』)。他刻意避免任何清晰的輪廓線,改用數十層薄如蟬翼的半透明油彩釉層(glazing),在嘴角與眼角等關鍵轉折處製造柔和到難以察覺的明暗過渡——據分析,某些釉層厚度僅數微米,可能是用指尖暈抹的。由於嘴角邊界模糊,觀者的眼睛無法確定它究竟是上揚還是平靜,大腦每次解讀都略有不同,於是微笑彷彿『活』了起來、會隨視線變化。這正是 sfumato 把『不確定性』變成藝術魔法的極致展現。",
+  },
+
+  /* ----------------------------------------------------------------- L8 */
+  {
+    id: 8,
+    title: "飛行的夢 · 鳥的祕密",
+    year: "1505 · 佛羅倫斯近郊",
+    introText:
+      "你癡迷於飛行已久。你最初的設計是一台『撲翼機』——讓人像鳥一樣用力拍動巨大的翅膀。但每次試算,人的肌肉力量都遠遠不夠。你坐在山丘上,抬頭凝望一隻盤旋的猛禽。牠幾乎沒拍翅膀,卻能久久停在空中。也許,飛行的祕密,不在於『用力』?",
+    bgImage:
+      "https://images.unsplash.com/photo-1521651201144-634f700b36ef?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 60% 30%, #2a3a52, #0e1420 70%)",
+    param: {
+      type: "selector",
+      label: "飛行器原理",
+      hint: "人的力氣拍不動翅膀。但那隻鳥幾乎不拍翅就能飄浮。牠在利用什麼?",
+      options: [
+        { id: "flap", label: "人力撲翼 (用力拍動)" },
+        { id: "glide", label: "固定翼滑翔 (順氣流)" },
+        { id: "balloon", label: "熱氣浮力" },
+      ],
+      correct: "glide",
+    },
+    hotspots: [
+      { id: "soaringBird", icon: "Bird", label: "盤旋不拍翅的猛禽", pos: "top-[24%] left-[58%]" },
+      { id: "windCurrent", icon: "Wind", label: "上升的暖氣流", pos: "top-[44%] left-[30%]" },
+      { id: "cliff", icon: "Mountain", label: "起跳的崖邊", pos: "top-[70%] left-[75%]" },
+    ],
+    correctHotspot: "soaringBird",
+    inventory: [
+      { id: "codex", icon: "BookOpen", name: "鳥類飛行手稿", image: IMG("1595232208179-d8cf4ca455fc"), desc: "你密密麻麻記錄著鳥翼如何順著氣流『偷』升力,而非靠蠻力。倒著寫的鏡像字。" },
+      { id: "springs", icon: "Cog", name: "撲翼機齒輪", image: IMG("1593062037896-764e9f52029e"), desc: "用來放大人力拍翅的精巧機械。但無論你怎麼算,人力都不夠驅動它。" },
+      { id: "candle", icon: "Flame", name: "燭火與布囊", image: IMG("1561212856-44e9bae482aa"), desc: "或許能產生浮力,但你此刻在研究的是『翅膀』,不是熱空氣。" },
+    ],
+    correctItem: "codex",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "cliff")
+        return { isDead: false, clueTitle: "墜崖", clue: "你只盯著起跳點,卻沒搞懂跳下去之後靠什麼停在空中。把目光抬高,看看那隻幾乎不動翅膀卻能久久懸停的鳥——牠才是老師。" };
+      if (hotspot === "windCurrent" && param === "glide" && item === "codex")
+        return { isDead: false, clueTitle: "幾乎對了", clue: "你感受到了上升氣流的存在,方向正確!但真正該『觀察與模仿』的對象,是那個正在利用氣流的活體範本——抬頭看那隻鳥本身。" };
+      if (item === "springs" || param === "flap")
+        return { isDead: false, clueTitle: "力竭墜落", clue: "你拼命拍動機械翅膀,手臂的力量在幾秒內耗盡,重重摔下。算式早就告訴你:人力撲翼是死路。停止『用力』,改去『順勢』。" };
+      if (item === "candle" || param === "balloon")
+        return { isDead: false, clueTitle: "離題了", clue: "熱氣浮力是另一條路。但你此刻凝望的是鳥的『翅膀』與『氣流』,問題的核心在於如何像鳥一樣滑翔。" };
+      if (param !== "glide")
+        return { isDead: false, clueTitle: "原理未明", clue: "飛行器的核心原理還沒選對。鳥給了你答案——不是拍,是飄。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：達文西在《鳥類飛行手稿》(Codex on the Flight of Birds, 約1505) 中經歷了一場關鍵的思想轉變。他早期設計的『撲翼機』(ornithopter) 試圖用人力拍動巨翼來飛行,但他透過嚴謹的計算意識到:人類胸肌的力量遠不足以驅動撲翼。透過長期、細緻地觀察鳥類(尤其是猛禽)如何幾乎不拍翅、僅靠調整翼面角度去『偷取』上升氣流的能量來盤旋滑翔,他逐漸轉向『固定翼滑翔』的概念,並研究了空氣阻力、重心與翼面控制。他甚至預見了後世的滑翔機原理。這展現了科學方法的精髓:用觀察與計算推翻自己最初的直覺假設。",
+  },
+
+  /* ----------------------------------------------------------------- L9 */
+  {
+    id: 9,
+    title: "禁忌的解剖 · 看不見的空腔",
+    year: "1510 · 帕維亞大學",
+    introText:
+      "深夜的解剖室,空氣中瀰漫著難聞的氣味。你與解剖學家德拉托雷合作,要解開人體最深的祕密。眼前的難題是:心臟與腦中那些彎曲的『空腔』,一旦切開就會塌陷、變形,你永遠畫不出它們真實的立體形狀。光靠眼睛和刀,是不夠的。你需要一個讓『空』變成『實』的詭計。",
+    bgImage:
+      "https://images.unsplash.com/photo-1530210124550-912dc1381cb8?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 50% 45%, #3a1518, #120a0b 70%)",
+    param: {
+      type: "selector",
+      label: "研究手法",
+      hint: "如果一個空腔切開就塌,有沒有辦法先讓它『定型』,再取出來看?想想灌模翻鑄。",
+      options: [
+        { id: "draw", label: "直接切開描繪" },
+        { id: "waxcast", label: "灌入熔蠟翻製鑄模" },
+        { id: "preserve", label: "鹽漬保存" },
+      ],
+      correct: "waxcast",
+    },
+    hotspots: [
+      { id: "heart", icon: "Heart", label: "心臟與其瓣膜", pos: "top-[46%] left-[48%]" },
+      { id: "skull", icon: "Skull", label: "顱骨", pos: "top-[26%] left-[64%]" },
+      { id: "bone", icon: "Bone", label: "肢體骨骼", pos: "top-[70%] left-[30%]" },
+    ],
+    correctHotspot: "heart",
+    inventory: [
+      { id: "wax", icon: "Flame", name: "熔化的蜂蠟", image: IMG("1561212856-44e9bae482aa"), desc: "灌進空腔,冷卻後取出,就得到一個空間的『實心複製品』。化虛為實的鑰匙。" },
+      { id: "scalpel", icon: "PenTool", name: "解剖刀", image: IMG("1770836037220-8848299e6b42"), desc: "鋒利,但一切開空腔它就塌了——它能切割,卻無法『定型』。" },
+      { id: "salt", icon: "Droplet", name: "鹽巴", image: IMG("1599446018101-168ff8842a29"), desc: "能延緩腐敗,卻無法呈現空腔的立體形狀。" },
+    ],
+    correctItem: "wax",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "skull" || hotspot === "bone")
+        return { isDead: false, clueTitle: "實心的東西不需要詭計", clue: "骨頭與顱骨是實心的,直接畫就行,不構成難題。你真正的挑戰是那個切開就塌陷的『中空』器官——它會跳動,藏著彎曲的瓣膜與腔室。" };
+      if (item === "scalpel" || param === "draw")
+        return { isDead: false, clueTitle: "塌陷的空腔", clue: "你一刀切下,中空的腔室立刻塌成一團模糊的組織,你畫的形狀根本不是它真實的樣子。你需要先讓這個『空間』固化定型,再取出研究。" };
+      if (item === "salt" || param === "preserve")
+        return { isDead: false, clueTitle: "保存了腐肉,卻沒解開謎題", clue: "鹽漬只是讓組織不爛,空腔的立體結構依然無法呈現。想想雕塑家怎麼翻模——灌入會凝固的液體。" };
+      if (param !== "waxcast")
+        return { isDead: false, clueTitle: "方法未定", clue: "手法尚未鎖定在那個能把『空』翻製成『實』的技巧上。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：達文西進行了約三十具人體的解剖,留下逾240幅精準的解剖素描,領先當時醫學數百年。面對心臟、腦室等『中空器官切開即塌陷』的難題,他發明了革命性的『蠟質鑄模法』(wax casting):把熔化的蠟灌入牛心的心室或人腦的腦室,待其冷卻凝固後取出,就得到該空腔的實心立體複製品,再據此精確描繪。透過這方法,他不僅畫出腦室的真實形狀,更在心臟主動脈瓣附近觀察到血液的渦流(vortices),推測渦流有助瓣膜關閉——這個猜想直到20世紀才被現代醫學以核磁共振證實。這是『實驗設計』與『化虛為實』思維的驚人勝利。",
+  },
+
+  /* ----------------------------------------------------------------- L10 */
+  {
+    id: 10,
+    title: "最後的旅程 · 國王的恩寵",
+    year: "1516 · 法國昂布瓦斯",
+    introText:
+      "你已年逾六旬,右手因中風而漸漸不聽使喚,難再執筆細描。法王法蘭索瓦一世仰慕你如神明,給了你城堡與優渥的俸祿,只盼你留在身邊。但他究竟把你當成什麼?你必須讓國王看見你『此刻最珍貴』的價值。你帶著一生只有三幅、從不離身的至寶,走向年輕的國王。",
+    bgImage:
+      "https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=1600&q=80",
+    bgGradient: "radial-gradient(circle at 55% 40%, #1f2a4a, #0c0e1a 70%)",
+    param: {
+      type: "selector",
+      label: "你呈現給國王的角色",
+      hint: "你的手已無法精細作畫。但你腦中的工程、慶典與機械設計,依然舉世無雙。國王該怎麼用你?",
+      options: [
+        { id: "painter", label: "宮廷專職畫師" },
+        { id: "sage", label: "工程師、建築師與慶典設計大師" },
+        { id: "soldier", label: "前線指揮官" },
+      ],
+      correct: "sage",
+    },
+    hotspots: [
+      { id: "king", icon: "Crown", label: "年輕的法蘭索瓦一世", pos: "top-[42%] left-[52%]" },
+      { id: "lion", icon: "Cog", label: "你設計的機械獅", pos: "top-[64%] left-[26%]" },
+      { id: "garden", icon: "Mountain", label: "窗外的花園", pos: "top-[30%] left-[80%]" },
+    ],
+    correctHotspot: "king",
+    inventory: [
+      { id: "monalisa", icon: "Palette", name: "蒙娜麗莎", image: IMG("1577081395884-e70fc91645ad"), desc: "你帶在身邊、至死不曾交出的畫。它是你的靈魂,也是你獻給國王最高的敬意。" },
+      { id: "newcanvas", icon: "Brush", name: "全新空白畫布", image: IMG("1580493113011-ad79f792a7c2"), desc: "國王或許期待你再畫一幅,但你顫抖的右手,已無法承諾任何新作。" },
+      { id: "sword", icon: "Sword", name: "佩劍", image: IMG("1440711085503-89d8ec455791"), desc: "你是和平的智者,不是戰士。這把劍與你此刻的價值毫不相干。" },
+    ],
+    correctItem: "monalisa",
+    checkRules: ({ item, hotspot, param }) => {
+      if (hotspot === "lion" || hotspot === "garden")
+        return { isDead: false, clueTitle: "對象不對", clue: "機械獅與花園都只是點綴。能決定你晚年地位、能真正聆聽你價值的,是那位視你如父、如師的年輕君主本人。" };
+      if (item === "newcanvas")
+        return { isDead: false, clueTitle: "顫抖的右手", clue: "你想許諾一幅新畫,但中風後的右手連線條都握不穩。別用你已失去的能力定義自己,改用你帶在身邊、最珍視的那件至寶。" };
+      if (item === "sword" || param === "soldier")
+        return { isDead: false, clueTitle: "角色錯置", clue: "你從不是一名軍人。國王要的不是你上戰場,而是你那顆裝滿工程、建築與奇觀設計的腦袋。" };
+      if (param === "painter")
+        return { isDead: false, clueTitle: "美麗的誤會", clue: "若只把自己定位成『畫師』,你顫抖的手會讓國王失望。你最後、也最閃耀的價值,在於設計慶典、機械與建築的全才智慧——畫只是其中一小部分。" };
+      if (param !== "sage")
+        return { isDead: false, clueTitle: "定位未明", clue: "你呈現給國王的角色還沒鎖定在那個最能發揮你晚年價值的身分上。" };
+      return { success: true };
+    },
+    successFact:
+      "歷史真相：1516年,法王法蘭索瓦一世以無比的敬意邀請年邁的達文西移居法國,賜予他昂布瓦斯近郊的克洛呂塞莊園(Clos Lucé)與豐厚年俸,頭銜是『國王的首席畫家、工程師與建築師』。此時達文西右手已因中風麻痺,幾乎無法作畫,但他帶著《蒙娜麗莎》等三幅畫作隨身不離。國王真正珍視的,是他全方位的天才:他為宮廷設計慶典與機關、規劃理想城市與運河、打造能行走並從胸口綻放百合花的『機械獅』獻給國王。據傳達文西1519年逝世時,法蘭索瓦一世親自將他抱於懷中送終。也正因這趟旅程,《蒙娜麗莎》才會留在法國,最終成為羅浮宮的鎮館之寶。一個全才的價值,從不被單一技能所局限。",
+  },
+];
+
+/* =========================================================================
+   UI COMPONENTS
+   ========================================================================= */
+
+// 容錯背景：漸層底色永遠存在，照片載入成功才淡入（Unsplash 失效時優雅降級）
+function SceneBackground({ level }) {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setLoaded(false);
+  }, [level.id]);
+  return (
+    <>
+      <div
+        className="absolute inset-0 transition-all duration-700"
+        style={{ background: level.bgGradient }}
+      />
+      <img
+        src={level.bgImage}
+        alt=""
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+          loaded ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/30 to-black/85" />
+      <div className="absolute inset-0 bg-gradient-to-r from-black/50 to-transparent" />
+    </>
+  );
+}
+
+// 三件道具的圖版色調（讓每件展品像不同材質的文物）
+const PLATE_TINTS = [
+  "radial-gradient(circle at 35% 28%, #6b5026, #241a0e 80%)",
+  "radial-gradient(circle at 35% 28%, #2c4a44, #0f1a17 80%)",
+  "radial-gradient(circle at 35% 28%, #4a2c3a, #1a0f14 80%)",
+];
+
+// 展品卡：上方圖版（支援真實照片，失效則退回圖示徽章）＋ 名稱 ＋ 線索說明
+function ItemCard({ item, idx, held, onClick }) {
+  const [imgOk, setImgOk] = useState(false);
+  useEffect(() => {
+    setImgOk(false);
+  }, [item.id]);
+  return (
+    <button
+      onClick={onClick}
+      className={`w-40 shrink-0 text-left rounded-2xl border overflow-hidden transition-all duration-200 ${
+        held
+          ? "border-amber-300 ring-2 ring-amber-300/50 -translate-y-1.5 bg-amber-400/10 shadow-[0_10px_30px_rgba(251,191,36,0.28)]"
+          : "border-white/15 bg-white/5 hover:bg-white/10 hover:-translate-y-0.5"
+      }`}
+    >
+      {/* 圖版 */}
+      <div
+        className="relative h-24 flex items-center justify-center overflow-hidden"
+        style={{ background: item.plate || PLATE_TINTS[idx % PLATE_TINTS.length] }}
+      >
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{ boxShadow: "inset 0 0 36px rgba(0,0,0,0.65)" }}
+        />
+        {item.image && (
+          <img
+            src={item.image}
+            alt=""
+            onLoad={() => setImgOk(true)}
+            onError={() => setImgOk(false)}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+              imgOk ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        )}
+        {/* 圖示徽章：照片失效時即為主視覺 */}
+        <div
+          className={`relative w-14 h-14 rounded-full bg-black/30 border border-amber-200/40 flex items-center justify-center backdrop-blur-sm shadow-inner transition-opacity duration-500 ${
+            imgOk ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          <Icon name={item.icon} className="w-7 h-7 text-amber-100" />
+        </div>
+        {held && (
+          <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-amber-400 text-[#1a1208] text-[10px] font-bold tracking-wider shadow">
+            握持中
+          </span>
+        )}
+      </div>
+      {/* 名稱 + 說明（永遠可見）*/}
+      <div className="p-3">
+        <div className="flex items-center gap-1.5 mb-1">
+          <Icon name={item.icon} className="w-4 h-4 text-amber-300 shrink-0" />
+          <span className="font-bold text-amber-100 text-[13px] leading-tight">
+            {item.name}
+          </span>
+        </div>
+        <p className="text-amber-100/60 text-[11px] leading-snug">{item.desc}</p>
+      </div>
+    </button>
+  );
+}
+
+// 玻璃擬物面板
+const Glass = ({ children, className = "", ...p }) => (
+  <div
+    className={
+      "backdrop-blur-xl bg-white/10 border border-white/20 shadow-2xl rounded-2xl " +
+      className
+    }
+    {...p}
+  >
+    {children}
+  </div>
+);
+
+/* =========================================================================
+   MAIN APP
+   ========================================================================= */
+export default function App() {
+  const [started, setStarted] = useState(false);
+  const [levelIndex, setLevelIndex] = useState(0);
+  const [heldItem, setHeldItem] = useState(null); // 手上握持的物品 id
+  const [paramValue, setParamValue] = useState(null);
+  const [activeHotspot, setActiveHotspot] = useState(null);
+  const [phase, setPhase] = useState("play"); // play | fail | success
+  const [result, setResult] = useState(null);
+  const [forum, setForum] = useState([]); // 失敗討論區
+  const [forumInput, setForumInput] = useState("");
+  const [mouse, setMouse] = useState({ x: -100, y: -100 });
+  const [attempts, setAttempts] = useState(0);
+  const [completed, setCompleted] = useState(false);
+
+  const level = LEVELS[levelIndex];
+
+  // 進入關卡時初始化參數
+  useEffect(() => {
+    if (!level) return;
+    if (level.param.type === "slider") {
+      setParamValue(Math.round((level.param.min + level.param.max) / 2));
+    } else {
+      setParamValue(null);
+    }
+    setHeldItem(null);
+    setActiveHotspot(null);
+    setPhase("play");
+    setResult(null);
+  }, [levelIndex]); // eslint-disable-line
+
+  // 滑鼠追蹤(握持物品跟隨)
+  const onMouseMove = useCallback((e) => {
+    setMouse({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const heldObj = heldItem
+    ? level.inventory.find((i) => i.id === heldItem)
+    : null;
+
+  // 執行驗證
+  const runCheck = (hotspotId) => {
+    if (!heldItem) {
+      setResult({
+        isDead: false,
+        clueTitle: "兩手空空",
+        clue: "你還沒從行囊中取出任何物品。先點選下方的一件物品『握在手上』,再來操作場景。",
+      });
+      setPhase("fail");
+      return;
+    }
+    if (level.param.type === "selector" && !paramValue) {
+      setResult({
+        isDead: false,
+        clueTitle: "尚未決斷",
+        clue: `你還沒決定「${level.param.label}」。在做出選擇前,貿然行動只會招致失敗。`,
+      });
+      setPhase("fail");
+      return;
+    }
+    const res = level.checkRules({
+      item: heldItem,
+      hotspot: hotspotId,
+      param: paramValue,
+    });
+    setAttempts((a) => a + 1);
+    if (res.success) {
+      setPhase("success");
+      setResult({ success: true });
+    } else {
+      setResult(res);
+      setPhase("fail");
+    }
+  };
+
+  const nextLevel = () => {
+    if (levelIndex < LEVELS.length - 1) {
+      setLevelIndex((i) => i + 1);
+    } else {
+      setCompleted(true);
+    }
+  };
+
+  const postForum = () => {
+    if (!forumInput.trim()) return;
+    setForum((f) => [
+      ...f,
+      {
+        id: Date.now(),
+        text: forumInput.trim(),
+        level: level.year,
+        time: new Date().toLocaleTimeString("zh-TW", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      },
+    ]);
+    setForumInput("");
+  };
+
+  /* --------------------------------------------------- START SCREEN */
+  if (!started) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-[#1a1208] via-[#2b1d0e] to-[#0a0704] text-amber-50 relative overflow-hidden font-serif">
+        <div className="absolute inset-0 opacity-20 bg-[url('https://images.unsplash.com/photo-1577083552431-6e5fd01aa342?auto=format&fit=crop&w=1600&q=60')] bg-cover bg-center" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+        <Glass className="relative z-10 max-w-2xl w-[90%] p-10 text-center">
+          <div className="flex justify-center mb-4">
+            <Move3d className="w-14 h-14 text-amber-300" strokeWidth={1.2} />
+          </div>
+          <h1 className="text-4xl md:text-5xl font-bold tracking-wide mb-2 bg-gradient-to-r from-amber-200 to-amber-400 bg-clip-text text-transparent">
+            達文西密碼鎖
+          </h1>
+          <p className="text-amber-300/70 tracking-[0.3em] text-sm mb-6">
+            THE&nbsp;&nbsp;DA&nbsp;VINCI&nbsp;&nbsp;LOCK
+          </p>
+          <p className="text-amber-100/80 leading-relaxed mb-6 text-[15px]">
+            穿越文藝復興的十個歷史轉折點,你將親手扮演達文西。
+            <br />
+            每一關,你必須同時破解三道鎖——
+          </p>
+          <div className="grid grid-cols-3 gap-3 mb-8 text-sm">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20">
+              <Hand className="w-6 h-6 mx-auto mb-1 text-amber-300" />
+              <div className="font-bold">行囊物品</div>
+              <div className="text-amber-200/50 text-xs">握對工具</div>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20">
+              <Eye className="w-6 h-6 mx-auto mb-1 text-amber-300" />
+              <div className="font-bold">場景熱點</div>
+              <div className="text-amber-200/50 text-xs">找對對象</div>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20">
+              <Gauge className="w-6 h-6 mx-auto mb-1 text-amber-300" />
+              <div className="font-bold">環境參數</div>
+              <div className="text-amber-200/50 text-xs">調對策略</div>
+            </div>
+          </div>
+          <p className="text-amber-200/40 text-xs mb-6 italic">
+            「失敗不會告訴你答案,只會留下線索。<br />真相,要靠你自己推理。」
+          </p>
+          <button
+            onClick={() => setStarted(true)}
+            className="group px-8 py-3 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-[#1a1208] font-bold tracking-wider hover:scale-105 transition-transform shadow-lg flex items-center gap-2 mx-auto"
+          >
+            開始旅程
+            <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+          </button>
+        </Glass>
+      </div>
+    );
+  }
+
+  /* --------------------------------------------------- ENDING SCREEN */
+  if (completed) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-[#1a1208] via-[#2b1d0e] to-[#0a0704] text-amber-50 font-serif p-6">
+        <Glass className="max-w-xl w-full p-10 text-center">
+          <Trophy className="w-16 h-16 mx-auto mb-4 text-amber-300" strokeWidth={1.2} />
+          <h1 className="text-3xl font-bold mb-3 text-amber-200">旅程完成</h1>
+          <p className="text-amber-100/80 leading-relaxed mb-6">
+            你走過了達文西的一生——從維洛及歐工坊裡那位多餘的天使,
+            到法王懷中嚥下最後一口氣的全才智者。
+            你解開的不只是十道謎鎖,而是一個橫跨藝術、工程、解剖與飛行的好奇心宇宙。
+          </p>
+          <p className="text-amber-300/60 italic mb-8">
+            「學習永不枯竭心智。」—— 李奧納多·達文西
+          </p>
+          <button
+            onClick={() => {
+              setStarted(false);
+              setCompleted(false);
+              setLevelIndex(0);
+              setAttempts(0);
+            }}
+            className="px-6 py-2.5 rounded-full bg-amber-500/90 text-[#1a1208] font-bold hover:scale-105 transition-transform"
+          >
+            再走一遍
+          </button>
+        </Glass>
+      </div>
+    );
+  }
+
+  /* --------------------------------------------------- GAME SCREEN */
+  return (
+    <div
+      onMouseMove={onMouseMove}
+      className="min-h-screen w-full relative overflow-hidden bg-black text-amber-50 font-serif select-none cursor-default"
+      style={{ cursor: heldItem ? "none" : "default" }}
+    >
+      {/* 背景圖（容錯：Unsplash 失效時降級為主題漸層）*/}
+      <SceneBackground level={level} />
+
+      {/* 頂部 HUD */}
+      <div className="relative z-20 flex items-start justify-between p-5">
+        <Glass className="px-5 py-3">
+          <div className="text-amber-300/70 text-xs tracking-widest">
+            {level.year}
+          </div>
+          <div className="text-lg font-bold text-amber-100">{level.title}</div>
+        </Glass>
+        <Glass className="px-4 py-2 flex items-center gap-2">
+          <span className="text-amber-300/70 text-xs">關卡</span>
+          <span className="text-xl font-bold text-amber-200">
+            {levelIndex + 1}
+          </span>
+          <span className="text-amber-300/40 text-sm">/ {LEVELS.length}</span>
+        </Glass>
+      </div>
+
+      {/* 開場白 */}
+      <div className="relative z-10 px-5 max-w-2xl">
+        <Glass className="p-5 mb-4">
+          <div className="flex items-center gap-2 mb-2 text-amber-300/70 text-xs tracking-widest">
+            <ScrollText className="w-4 h-4" /> 處境
+          </div>
+          <p className="text-amber-50/90 leading-relaxed text-[15px]">
+            {level.introText}
+          </p>
+        </Glass>
+      </div>
+
+      {/* 場景熱點 */}
+      {level.hotspots.map((h) => (
+        <button
+          key={h.id}
+          onClick={() => runCheck(h.id)}
+          onMouseEnter={() => setActiveHotspot(h.id)}
+          onMouseLeave={() => setActiveHotspot(null)}
+          className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 ${h.pos} group`}
+        >
+          <span className="relative flex items-center justify-center">
+            <span className="absolute w-14 h-14 rounded-full bg-amber-400/20 animate-ping" />
+            <span className="relative w-12 h-12 rounded-full backdrop-blur-md bg-white/10 border-2 border-amber-300/60 flex items-center justify-center group-hover:bg-amber-400/30 group-hover:scale-110 transition-all shadow-lg">
+              <Icon name={h.icon} className="w-6 h-6 text-amber-100" />
+            </span>
+          </span>
+          {activeHotspot === h.id && (
+            <span className="absolute left-1/2 -translate-x-1/2 mt-2 whitespace-nowrap px-3 py-1 rounded-lg bg-black/80 text-amber-100 text-xs border border-amber-300/30">
+              {h.label}
+            </span>
+          )}
+        </button>
+      ))}
+
+      {/* 底部控制列：參數 + 行囊 */}
+      <div className="absolute bottom-0 left-0 right-0 z-20 p-5 flex gap-4 items-end flex-wrap">
+        {/* 環境參數 */}
+        <Glass className="p-4 flex-1 min-w-[300px]">
+          <div className="flex items-center gap-2 mb-3 text-amber-300/80 text-xs tracking-widest">
+            <Gauge className="w-4 h-4" /> 環境參數 · {level.param.label}
+          </div>
+          {level.param.type === "slider" ? (
+            <div>
+              <input
+                type="range"
+                min={level.param.min}
+                max={level.param.max}
+                step={level.param.step}
+                value={paramValue ?? 0}
+                onChange={(e) => setParamValue(Number(e.target.value))}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+              <div className="flex justify-between text-xs text-amber-200/60 mt-1">
+                <span>{level.param.lowLabel}</span>
+                <span className="text-amber-200 font-bold text-sm">
+                  {paramValue}
+                  {level.param.unit}
+                </span>
+                <span>{level.param.highLabel}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {level.param.options.map((o) => (
+                <button
+                  key={o.id}
+                  onClick={() => setParamValue(o.id)}
+                  className={`px-3 py-2 rounded-xl text-sm border transition-all ${
+                    paramValue === o.id
+                      ? "bg-amber-400/30 border-amber-300 text-amber-50 font-bold scale-[1.02]"
+                      : "bg-white/5 border-white/15 text-amber-100/70 hover:bg-white/10"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="text-amber-200/40 text-xs mt-2 italic">
+            提示：{level.param.hint}
+          </div>
+        </Glass>
+
+        {/* 行囊 · 展品卡 */}
+        <Glass className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-amber-300/80 text-xs tracking-widest">
+              <Hand className="w-4 h-4" /> 行囊（點選握持）
+            </div>
+            <span className="text-amber-200/40 text-[11px]">
+              {heldItem ? "握持中 → 點擊場景光點施作" : "尚未握持任何物品"}
+            </span>
+          </div>
+          <div className="flex gap-3">
+            {level.inventory.map((it, idx) => (
+              <ItemCard
+                key={it.id}
+                item={it}
+                idx={idx}
+                held={heldItem === it.id}
+                onClick={() =>
+                  setHeldItem(heldItem === it.id ? null : it.id)
+                }
+              />
+            ))}
+          </div>
+        </Glass>
+      </div>
+
+      {/* 握持物品跟隨游標 */}
+      {heldObj && (
+        <div
+          className="pointer-events-none fixed z-50 flex flex-col items-center gap-1"
+          style={{ left: mouse.x, top: mouse.y, transform: "translate(10px, 10px)" }}
+        >
+          <div className="w-14 h-14 rounded-2xl backdrop-blur-md bg-amber-400/30 border-2 border-amber-300/70 flex items-center justify-center shadow-2xl rotate-12">
+            <Icon name={heldObj.icon} className="w-7 h-7 text-amber-50" />
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-black/80 border border-amber-300/30 text-amber-100 text-[10px] whitespace-nowrap">
+            {heldObj.name}
+          </span>
+        </div>
+      )}
+
+      {/* ----------- 失敗 / 線索 浮層 ----------- */}
+      {phase === "fail" && result && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm p-6">
+          <Glass className="max-w-lg w-full p-7 border-red-400/30">
+            <div className="flex items-center gap-3 mb-3">
+              {result.isDead ? (
+                <Dead className="w-9 h-9 text-red-400" />
+              ) : (
+                <Lightbulb className="w-9 h-9 text-amber-300" />
+              )}
+              <div>
+                <div className="text-xs tracking-widest text-amber-300/60">
+                  {result.isDead ? "你失敗了" : "現場勘驗"}
+                </div>
+                <h3 className="text-xl font-bold text-amber-100">
+                  {result.clueTitle}
+                </h3>
+              </div>
+            </div>
+            <p className="text-amber-50/85 leading-relaxed mb-5 text-[15px]">
+              {result.clue}
+            </p>
+
+            {/* 失敗討論區 */}
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex items-center gap-2 mb-2 text-amber-300/70 text-xs tracking-widest">
+                <Users className="w-4 h-4" /> 推理討論區
+              </div>
+              <div className="max-h-28 overflow-y-auto space-y-2 mb-2 pr-1">
+                {forum.length === 0 && (
+                  <p className="text-amber-200/40 text-xs italic">
+                    還沒有人留言。把你的推理寫下來,和同學一起討論這條線索指向什麼……
+                  </p>
+                )}
+                {forum.map((m) => (
+                  <div
+                    key={m.id}
+                    className="text-xs bg-white/5 rounded-lg px-3 py-2 border border-white/10"
+                  >
+                    <span className="text-amber-300/60">[{m.level} · {m.time}]</span>{" "}
+                    <span className="text-amber-50/85">{m.text}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={forumInput}
+                  onChange={(e) => setForumInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && postForum()}
+                  placeholder="寫下你的推理假設……"
+                  className="flex-1 bg-white/10 border border-white/15 rounded-lg px-3 py-2 text-sm text-amber-50 placeholder:text-amber-200/30 focus:outline-none focus:border-amber-300/50"
+                />
+                <button
+                  onClick={postForum}
+                  className="px-3 py-2 rounded-lg bg-amber-500/80 text-[#1a1208] text-sm font-bold hover:bg-amber-400"
+                >
+                  發布
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setPhase("play")}
+              className="mt-5 w-full py-2.5 rounded-xl bg-white/10 border border-white/20 text-amber-100 font-bold hover:bg-white/15 flex items-center justify-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4" /> 重新嘗試
+            </button>
+          </Glass>
+        </div>
+      )}
+
+      {/* ----------- 成功 浮層 ----------- */}
+      {phase === "success" && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-sm p-6">
+          <Glass className="max-w-2xl w-full p-8 border-amber-300/40">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 rounded-full bg-amber-400/30 border border-amber-300/50 flex items-center justify-center">
+                <Sparkles className="w-7 h-7 text-amber-200" />
+              </div>
+              <div>
+                <div className="text-xs tracking-widest text-amber-300/60">
+                  三鎖齊開 · 過關
+                </div>
+                <h3 className="text-2xl font-bold text-amber-100">
+                  歷史真相
+                </h3>
+              </div>
+            </div>
+            <p className="text-amber-50/90 leading-[1.9] text-[15px] mb-6 max-h-[50vh] overflow-y-auto pr-2">
+              {level.successFact}
+            </p>
+            <div className="flex items-center justify-between">
+              <span className="text-amber-200/40 text-xs">
+                嘗試次數累計：{attempts}
+              </span>
+              <button
+                onClick={nextLevel}
+                className="group px-7 py-3 rounded-full bg-gradient-to-r from-amber-400 to-amber-600 text-[#1a1208] font-bold tracking-wider hover:scale-105 transition-transform flex items-center gap-2 shadow-lg"
+              >
+                {levelIndex < LEVELS.length - 1 ? "前往下一個轉折點" : "完成旅程"}
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </button>
+            </div>
+          </Glass>
+        </div>
+      )}
+    </div>
+  );
+}
+
+</script>
+  <script type="module">
+    import React from "https://esm.sh/react@18.3.1";
+    import { createRoot } from "https://esm.sh/react-dom@18.3.1/client";
+    import * as Lucide from "https://esm.sh/lucide-react@0.453.0?deps=react@18.3.1";
+
+    const boot = document.getElementById("boot");
+    const fail = (msg) => {
+      boot.style.color = "#f87171";
+      boot.style.whiteSpace = "pre-wrap";
+      boot.style.padding = "2rem";
+      boot.style.textAlign = "center";
+      boot.textContent = "載入失敗：\n" + msg;
+      console.error(msg);
+    };
+
+    try {
+      // 不污染全域（避免 lucide 的 Map 圖示覆蓋全域 Map）
+      window.__REACT__ = React;
+      window.__LUCIDE__ = {
+        ...Lucide,
+        Move3d: Lucide.Move3d || Lucide.Move3D || Lucide.Box,
+      };
+
+      // 直接讀取內嵌的原始碼（無需 fetch，單檔即可運作）
+      const src = document.getElementById("appsrc").textContent;
+
+      // 把 import 改寫成區域變數解構（as → :），export default 去掉
+      const rewritten = src
+        .replace(
+          /import\s+React\s*,\s*\{([\s\S]*?)\}\s*from\s*["']react["'];/,
+          (_, names) =>
+            `const React = window.__REACT__; const {${names}} = React;`
+        )
+        .replace(
+          /import\s*\{([\s\S]*?)\}\s*from\s*["']lucide-react["'];/,
+          (_, names) =>
+            `const {${names.replace(/\s+as\s+/g, ": ")}} = window.__LUCIDE__;`
+        )
+        .replace(/export\s+default\s+/, "");
+
+      const compiled = Babel.transform(rewritten, { presets: ["react"] }).code;
+      const App = (0, eval)(compiled + "\n; App;");
+
+      boot.remove();
+      createRoot(document.getElementById("root")).render(
+        React.createElement(App)
+      );
+    } catch (e) {
+      fail((e && e.stack) || String(e));
+    }
+  </script>
+</body>
+</html>
